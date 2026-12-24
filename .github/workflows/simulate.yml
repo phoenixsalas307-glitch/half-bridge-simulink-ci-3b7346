@@ -1,0 +1,51 @@
+name: Test half-bridge in Simulink
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2026b
+          products: Simulink
+
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: >-
+            logText = evalc('run_half_bridge');
+            v = ver('simulink');
+            fid = fopen(fullfile('simulink_results','platform.txt'),'w');
+            assert(fid >= 0, 'Unable to record the simulation platform.');
+            fprintf(fid,'MATLAB R%s / Simulink %s\n',version('-release'),v.Version);
+            fclose(fid);
+
+      - name: Encrypt simulation results
+        env:
+          RESULT_RECIPIENT: ${{ vars.RESULT_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$RESULT_RECIPIENT"
+          if ! command -v age >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq age
+          fi
+          tar -czf - simulink_results |
+            age -r "$RESULT_RECIPIENT" -o "$RUNNER_TEMP/simulink-results.tgz.age"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-simulink-results
+          path: ${{ runner.temp }}/simulink-results.tgz.age
+          if-no-files-found: error
+          retention-days: 1
