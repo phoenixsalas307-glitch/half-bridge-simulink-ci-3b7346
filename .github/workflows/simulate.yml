@@ -75,7 +75,12 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq age
           fi
-          tar -czf - -C simulink_results +            simulink_model_window.png Ideal_8p30_window.png +            Voltage_drop_8p30_window.png Voltage_drop_7p81_window.png +            summary.csv platform.txt |
+          files=(
+            simulink_model_window.png Ideal_8p30_window.png
+            Voltage_drop_8p30_window.png Voltage_drop_7p81_window.png
+            summary.csv platform.txt
+          )
+          tar -czf - -C simulink_results "${files[@]}" |
             age -r "$RESULT_RECIPIENT" -o "$RUNNER_TEMP/simulink-results.tgz.age"
 
       - uses: actions/upload-artifact@v4
