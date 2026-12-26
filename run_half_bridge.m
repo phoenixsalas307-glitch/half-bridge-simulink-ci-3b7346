@@ -73,6 +73,7 @@ putParameters(mdl, nominal, Ts);
 save_system(mdl);
 open_system(mdl);
 print(['-s' mdl],'-dpng',fullfile(outputDir,'simulink_model.png'));
+captureWindow(mdl,fullfile(outputDir,'simulink_model_window.png'));
 fprintf('Results saved in %s\n', outputDir);
 end
 
@@ -166,7 +167,13 @@ writetable(array2table([t(idx),y(idx,:)],'VariableNames', ...
     {'t_s','g1','g2','uo_V','io_A','po_W','vM_V'}), ...
     fullfile(outputDir,[tag '.csv']));
 
-fig = figure('Visible','off','Color','w','Position',[60 60 1150 780]);
+windowTitle = ['MATLAB - Half bridge - ' tag];
+visible = 'off';
+if ~isempty(getenv('SIMULINK_CAPTURE_HELPER'))
+    visible = 'on';
+end
+fig = figure('Visible',visible,'Name',windowTitle,'NumberTitle','off', ...
+    'Color','w','Position',[60 60 1150 780]);
 cleanup = onCleanup(@() close(fig));
 last = numel(t)-2*periodSamples:numel(t);
 ms = (t(last)-t(last(1)))*1e3;
@@ -189,6 +196,20 @@ for k = 1:5
 end
 xlabel('Time within last two periods (ms)');
 print(fig,fullfile(outputDir,[tag '.png']),'-dpng','-r170');
+captureWindow(windowTitle,fullfile(outputDir,[tag '_window.png']));
+end
+
+function captureWindow(windowTitle,path)
+helper = getenv('SIMULINK_CAPTURE_HELPER');
+if isempty(helper)
+    return;
+end
+drawnow;
+pause(1.0);
+[status,diagnostic] = system(sprintf('bash "%s" "%s" "%s"',helper,windowTitle,path));
+if status ~= 0
+    error('Application screenshot failed: %s',diagnostic);
+end
 end
 
 function block(sys,source,name,position,varargin)
