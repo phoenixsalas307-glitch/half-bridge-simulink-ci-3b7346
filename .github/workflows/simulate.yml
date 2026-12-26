@@ -15,20 +15,40 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Start virtual display server
+      - name: Prepare application screenshot capture
         run: |
           set -euo pipefail
-          if ! command -v Xvfb >/dev/null || ! command -v xdpyinfo >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq xvfb x11-utils
-          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb x11-utils xdotool imagemagick openbox
           Xvfb :99 -screen 0 1600x1200x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
           for attempt in {1..20}; do
-            if xdpyinfo -display :99 >/dev/null 2>&1; then exit 0; fi
+            if xdpyinfo -display :99 >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          exit 1
+          xdpyinfo -display :99 >/dev/null
+          DISPLAY=:99 openbox >"$RUNNER_TEMP/openbox.log" 2>&1 &
+          cat >"$RUNNER_TEMP/capture-window.sh" <<'SH'
+          set -euo pipefail
+          title="$1"
+          target="$2"
+          id=
+          for attempt in {1..20}; do
+            id="$(xdotool search --onlyvisible --name "$title" 2>/dev/null | tail -n1 || true)"
+            if [ -n "$id" ]; then break; fi
+            sleep 1
+          done
+          if [ -z "$id" ]; then
+            printf 'Window not found: %s\n' "$title"
+            xwininfo -root -tree | head -n 50 || true
+            exit 1
+          fi
+          xdotool windowactivate "$id" 2>/dev/null || xdotool windowraise "$id"
+          sleep 1
+          import -window "$id" -frame "$target"
+          test -s "$target"
+          SH
+          echo "SIMULINK_CAPTURE_HELPER=$RUNNER_TEMP/capture-window.sh" >> "$GITHUB_ENV"
 
       - uses: matlab-actions/setup-matlab@v3
         with:
@@ -55,7 +75,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq age
           fi
-          tar -czf - simulink_results |
+          tar -czf - -C simulink_results +            simulink_model_window.png Ideal_8p30_window.png +            Voltage_drop_8p30_window.png Voltage_drop_7p81_window.png +            summary.csv platform.txt |
             age -r "$RESULT_RECIPIENT" -o "$RUNNER_TEMP/simulink-results.tgz.age"
 
       - uses: actions/upload-artifact@v4
